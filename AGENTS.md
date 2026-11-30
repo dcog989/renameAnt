@@ -6,6 +6,12 @@
 - Description: Bulk renamer for files and directories on Linux. An ordered rule pipeline produces a preview; renaming is dry-run by default, never overwrites a target, and is undoable from an append-only journal.
 - Tech: Rust — pure-logic `core` crate, `eframe`/`egui` GUI. Shipped as an AppImage (linuxdeploy), `.deb`, `.rpm` and `.tar.zst`.
 
+### Environment
+
+- fish is the shell: user-facing commands must be fish-compatible.
+- `bun` for JS/TS; `yay` (not paru) for AUR packages.
+- `sudo` needs a password: give the exact command for the user to run.
+
 ### Key Files
 
 Structure and invariants live in the code and its comments. The layout below is built — check a path before relying on it:
@@ -26,7 +32,11 @@ Run from the workspace root:
 - Format: `just format`
 - Build: `just build`; AppImage: `just package`
 
-### Common Patterns
+### Tools
+
+- File tools (glob, grep, read, write, edit, shell) are called directly, never as `tools.*` inside `execute`, which exposes only `browser.*`, `opencode.*` and `search()` results.
+
+### Patterns
 
 - Add a rule type: add the `Rule` variant and its compiled form in `core/src/rule.rs`, handle it where rules are applied, extend conflict/validation if it can produce a new `Status`, then expose it in the GUI rule editor. `plan()` and `apply()` should need no new code path.
 - Keep `core` pure: `plan()` stays syscall-free and answers existence questions from the scan's `DirIndex`. Only `apply()` touches the filesystem.
@@ -35,7 +45,7 @@ Run from the workspace root:
 
 ### File System Access
 
-- Allowed: `/home/dcog989/Projects/renameAnt/` and all contained directories + files; `/tmp/*`, prefer `/tmp/opencode/`
+- Allowed: project root and below, plus `/tmp/*`, prefer `/tmp/opencode/`.
 - Read-Only: `.env*`, `.git/`, `.docs/ToDo.md`
 - Disallowed: everything not listed in 'Allowed' unless user grants permission.
 - Require confirmation: adding/removing dependencies (including any new crate in a `Cargo.toml`), any operation outside project root
@@ -58,45 +68,36 @@ Run from the workspace root:
 
 ### Code Changes
 
-- For non-trivial work, propose an approach and confirm before implementing, including architectural changes.
-- Keep modifications minimal and scoped; prefer incremental improvements over rewrites.
-- Use explicit types and named constants (no magic numbers).
-- Return explicit error types; do not suppress exceptions.
-- Follow standard repository linting and formatting configs.
-- Decompose files over 400 lines if they mix concerns.
-- Name things clearly; reserve comments for the non-obvious why (workarounds, edge cases).
-- Never run git mutations (commit, push, reset, rebase, amend) unless explicitly instructed.
-- Do not create documentation files unless explicitly requested.
-- Adhere to <https://develop.kde.org/hig/>.
-- Use APCA rather than WCAG for color contrast.
+Apply these to code; answer other questions normally.
 
-### Author Environment
-
-- Ryzen 5800X3D, Radeon RX 7900 XT, Display (AW3225QF); CachyOS, KDE, KWin / Wayland, Btrfs.
-- fish shell, Ghostty terminal, Fresh TUI editor, yay package manager, bun npm manager, Firefox, Zed code editor.
+- Smallest complete change: reuse an existing helper the way the code does; else the stdlib or platform; else an installed dependency; else one line; else the minimum new code. No dependency for a few lines.
+- Know the blast radius before editing: what it breaks for users (data it would destroy or expose, callers that stop working), and every caller, test, fixture, config and export it touches. Then finish it.
+- Keep the codebase's structure: its layers, interfaces and conventions; improve incrementally, no rewrites; split files over 400 lines that mix concerns.
+- When sizes tie, pick the option correct on edge cases; a one-liner that needs decoding is not short.
+- For non-trivial work, propose the approach and confirm first, architectural changes included.
+- No speculative options, flags, wrappers or "for later" code. Deletion beats addition: if the feature need not exist, say so in one line.
+- Bug fix: root cause once in the shared code; moved or merged code keeps its validation and error handling.
+- Never cut: input validation at trust boundaries, error handling that prevents data loss, security, accessibility, calibration the hardware needs, anything the user asked for.
+- Named constants, no magic numbers; explicit types where the language has them; explicit error types, no suppressed exceptions.
+- Comment only the non-obvious why; a known limit gets `shortcut: <the limit>, <when to upgrade>`.
+- Docs: update existing ones when a public interface changes; create none unless asked.
+- No git mutations (commit, push, reset, rebase, amend) unless instructed.
+- KDE HIG; APCA over WCAG; international spelling.
 
 ### Testing
 
-- Add tests only when the logic is genuinely testable and worth guarding. No test files for trivial changes or behavior the environment cannot test reliably (e.g. UI layout/click mapping).
+- Test only logic worth guarding. No tests for trivial changes or what the environment cannot verify (UI layout, click mapping).
+- Risky logic (branching, loops, parsers, money, security, permissions) gets one small test or an assert-based self-check.
 
-### Definition of Done
+### Commits
 
-- Logic fully implemented.
-- Existing docs updated if public interfaces changed.
-- Run the corresponding `Workflow` command when `Verification` requires it.
+- Print a conventional commit message in a fenced block on completion. Body only when the why is not obvious. Never hard-wrap.
 
-### Commit Messages
+### Style
 
-- On completion of an update or fix, print a conventional commit message in a fenced code block.
-- Add a body only when the "why" isn't obvious.
-- Never hard-wrap: one physical line per paragraph, however long.
-
-### Communication Style
-
-- Short declarative sentences, one idea per line.
-- Instructions: numbered steps, one action each (exact command, path, or code); no prose recap.
-- Explanations: essential context only. End question answers with `TL;DR:`, one sentence; omit for status updates and completed work.
-- Tone: no preamble, restating, hedging, disclaimers, emotional framing, or closing offers.
+- One idea per sentence and line. Answer first; at most two lines of support.
+- Instructions: numbered, one action each, no recap.
+- Essential facts only. A question ends with a one-sentence `TL;DR:`.
+- No preamble, restating, hedging, disclaimers, self-reference, closing offers, alternatives, or footers.
+- State a risk only with a concrete failure mode and trigger.
 - Ask when requirements are ambiguous.
-- Answer only what was asked; omit skipped items, asides, and optional suggestions unless requested.
-- Do not append a "skipped / risk" footer.
