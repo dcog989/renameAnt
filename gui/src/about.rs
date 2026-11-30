@@ -1,41 +1,42 @@
 //! The About window: the logo, the version, links and the paths the app keeps.
 //!
-//! A deferred viewport, not an immediate one: an immediate viewport's input is
-//! taken by the main window's pass first, so nothing in it is clickable.
+//! An auto-sized `egui::Window`: it is as tall as its page.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
 
-use egui::{
-    CursorIcon, Margin, RichText, Sense, Stroke, TextStyle, Vec2, ViewportBuilder, ViewportId,
-};
+use egui::{CursorIcon, FontFamily, Margin, RichText, Sense, Stroke, TextStyle, Vec2};
 
 use crate::config;
 use crate::config::LogLevel;
 use crate::logging;
 use crate::logo;
+use crate::style;
 
-const WINDOW_ID: &str = "renameant-about";
+const WINDOW_TITLE: &str = "About renameAnt";
 const OPENER: &str = "xdg-open";
-const WINDOW_MARGIN: i8 = 12;
-const LOGO_SIZE: f32 = 144.0;
+/// The page's padding from the window's edge, the window frame's margin
+/// included.
+const PAGE_PADDING: i8 = 24;
+const LOGO_SIZE: f32 = 112.0;
 /// The one gap between every row on the page, so the rhythm does not drift.
-const ROW_SPACING: f32 = 8.0;
+const ROW_SPACING: f32 = 12.0;
 const NAME_FONT_SIZE: f32 = 28.0;
+/// The window's fixed width.
 const WINDOW_WIDTH: f32 = 560.0;
-/// The opening size is also the minimum: the collapsed content fits it.
-const WINDOW_HEIGHT: f32 = 600.0;
 const LABEL_COLUMN_WIDTH: f32 = 76.0;
 const PATH_PADDING: f32 = 2.0;
 const DESCRIPTION: &str = "Linux bulk rename utility.";
-const SYSTEM_INFO_TITLE: &str = "System information";
-const SYSTEM_INFO_COPY: &str = "Copy environment info";
-/// How long the copy confirmation stays under the header.
+const VERSION_LABEL: &str = "Version";
+/// The button carries the copy result, so the report itself is never shown.
+const COPY_LABEL: &str = "Copy system information";
+const COPIED_LABEL: &str = "Copied system information";
+const COPY_HINT: &str = "Copy hardware, OS and app information for a bug report.";
+/// How long the copy confirmation stays in its button.
 const COPY_FEEDBACK: f64 = 2.0;
 const LOG_ROW_LABEL: &str = "Logs";
 const LOG_LEVEL_LABEL: &str = "Log level";
-const COPYRIGHT: &str = "© 2026 dcog989";
+const COPYRIGHT: &str = "renameAnt © since 2026.";
 const LINK_WEBSITE: &str = "Website";
 const LINK_RELEASES: &str = "Releases";
 const LINK_ISSUES: &str = "Report a bug";
@@ -43,30 +44,23 @@ const LINK_ISSUES: &str = "Report a bug";
 #[derive(Default)]
 pub struct About {
     open: bool,
-    /// Shared with the About viewport: its callback is `'static`, so it cannot
-    /// borrow this window.
-    panel: Arc<Mutex<Panel>>,
+    panel: Panel,
 }
 
 #[derive(Default)]
 struct Panel {
     logo: Option<egui::TextureHandle>,
-    /// Gathered once per opening.
-    info: Option<String>,
     /// When the environment info was last copied, for the confirmation.
     copied_at: Option<f64>,
     level: LogLevel,
     level_changed: bool,
-    close_requested: bool,
 }
 
 impl About {
     pub fn toggle(&mut self) {
         self.open = !self.open;
         if self.open {
-            let mut panel = lock(&self.panel);
-            panel.info = None;
-            panel.copied_at = None;
+            self.panel.copied_at = None;
         }
     }
 
@@ -75,81 +69,45 @@ impl About {
         if !self.open {
             return false;
         }
-
-        let shared = Arc::clone(&self.panel);
-        let mut viewport = ViewportBuilder::default()
-            .with_title("About renameAnt")
-            .with_app_id("renameant")
-            .with_inner_size([WINDOW_WIDTH, WINDOW_HEIGHT])
-            .with_min_inner_size([WINDOW_WIDTH, WINDOW_HEIGHT]);
-        let first_frame = {
-            let mut panel = lock(&shared);
-            if panel.logo.is_none() {
-                panel.logo = Some(logo::texture(ctx));
-            }
-            if panel.info.is_none() {
-                panel.info = Some(info());
-                panel.level = *level;
-                panel.level_changed = false;
-                panel.close_requested = false;
-                true
-            } else {
-                false
-            }
-        };
-        // The window is created on the first frame, so the icon only has to be
-        // handed over then.
-        if first_frame {
-            viewport = viewport.with_icon(logo::icon());
+        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            self.open = false;
+            return false;
+        }
+        // A level saved in the main window is not overridden by a pending change
+        // made here.
+        if !self.panel.level_changed {
+            self.panel.level = *level;
         }
 
-        let callback = Arc::clone(&shared);
-        ctx.show_viewport_deferred(
-            ViewportId::from_hash_of(WINDOW_ID),
-            viewport,
-            move |ui, _class| viewport_ui(ui, &callback),
-        );
+        let mut open = true;
+        egui::Window::new(WINDOW_TITLE)
+            .auto_sized()
+            .collapsible(false)
+            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                // The window frame pads by its own margin; the page adds the rest.
+                let page = Margin::same(PAGE_PADDING) - ui.spacing().window_margin;
+                egui::Frame::new().inner_margin(page).show(ui, |ui| {
+                    ui.set_width(WINDOW_WIDTH - 2.0 * f32::from(PAGE_PADDING));
+                    panel_ui(ui, &mut self.panel);
+                });
+            });
+        self.open = open;
 
-        let mut level_changed = false;
-        {
-            let mut panel = lock(&self.panel);
-            if panel.close_requested {
-                self.open = false;
-            }
-            if panel.level_changed {
-                *level = panel.level;
-                panel.level_changed = false;
-                level_changed = true;
-            }
+        if self.panel.level_changed {
+            *level = self.panel.level;
+            self.panel.level_changed = false;
+            return true;
         }
-        level_changed
-    }
-}
-
-/// Runs in the About viewport's own pass, so the pointer input is its own.
-fn viewport_ui(ui: &mut egui::Ui, shared: &Mutex<Panel>) {
-    let mut panel = lock(shared);
-    if ui.ctx().input(|input| input.viewport().close_requested())
-        || ui.ctx().input(|input| input.key_pressed(egui::Key::Escape))
-    {
-        panel.close_requested = true;
-    }
-
-    let frame = egui::Frame::central_panel(ui.style()).inner_margin(Margin::same(WINDOW_MARGIN));
-    egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            panel_ui(ui, &mut panel);
-        });
-    });
-    // The panel only repaints its own window; the main window closes it and
-    // saves the level.
-    if panel.close_requested || panel.level_changed {
-        ui.ctx().request_repaint_of(ViewportId::ROOT);
+        false
     }
 }
 
 fn panel_ui(ui: &mut egui::Ui, panel: &mut Panel) {
-    let info = panel.info.clone().unwrap_or_default();
+    if panel.logo.is_none() {
+        panel.logo = Some(logo::texture(ui.ctx()));
+    }
     // Every gap is explicit; egui's own item spacing would otherwise add to it.
     ui.spacing_mut().item_spacing.y = 0.0;
 
@@ -161,105 +119,94 @@ fn panel_ui(ui: &mut egui::Ui, panel: &mut Panel) {
             ui.add(image);
         }
         ui.add_space(ROW_SPACING);
-        ui.label(RichText::new("renameAnt").size(NAME_FONT_SIZE).strong());
+        ui.label(
+            RichText::new("renameAnt").family(FontFamily::Monospace).size(NAME_FONT_SIZE).strong(),
+        );
         ui.add_space(ROW_SPACING);
-        ui.weak(DESCRIPTION);
-        ui.add_space(ROW_SPACING);
-        ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
-        ui.add_space(ROW_SPACING);
-        links_row(ui);
+        ui.label(DESCRIPTION);
     });
 
     ui.add_space(ROW_SPACING);
     ui.separator();
     ui.add_space(ROW_SPACING);
 
-    for (index, (label, path, open_folder)) in paths().into_iter().enumerate() {
-        if index > 0 {
-            ui.add_space(ROW_SPACING);
-        }
+    ui.horizontal(|ui| {
+        label_column(ui, VERSION_LABEL);
+        ui.label(RichText::new(env!("CARGO_PKG_VERSION")).strong());
+    });
+    for (label, path, open_folder) in paths() {
+        ui.add_space(ROW_SPACING);
         ui.horizontal(|ui| {
             label_column(ui, label);
             path_value(ui, path, open_folder);
         });
-        if label == LOG_ROW_LABEL {
-            ui.add_space(ROW_SPACING);
-            ui.horizontal(|ui| {
-                label_column(ui, LOG_LEVEL_LABEL);
-                panel.level_changed |= log_level_combo(ui, &mut panel.level);
-            });
-        }
     }
-
     ui.add_space(ROW_SPACING);
-    system_information(ui, &info, &mut panel.copied_at);
+    ui.horizontal(|ui| {
+        label_column(ui, LOG_LEVEL_LABEL);
+        panel.level_changed |= log_level_combo(ui, &mut panel.level);
+    });
 
     ui.add_space(ROW_SPACING);
     ui.separator();
     ui.add_space(ROW_SPACING);
+    copy_system_information(ui, &mut panel.copied_at);
+
+    ui.add_space(ROW_SPACING);
+    links_row(ui);
+
+    ui.add_space(ROW_SPACING);
     ui.vertical_centered(|ui| {
-        ui.weak(format!("{} · {COPYRIGHT}", env!("CARGO_PKG_LICENSE")));
+        ui.label(format!("{COPYRIGHT} {}.", env!("CARGO_PKG_LICENSE")));
     });
 }
 
-/// The header toggles the section; its copy button sits at the right edge.
-fn system_information(ui: &mut egui::Ui, info: &str, copied_at: &mut Option<f64>) {
-    let id = ui.make_persistent_id(SYSTEM_INFO_TITLE);
-    let mut state =
-        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
-    let mut toggled = false;
-    ui.horizontal(|ui| {
-        let (_, arrow) = ui.allocate_exact_size(
-            egui::vec2(ui.spacing().indent, ui.spacing().icon_width),
-            egui::Sense::click(),
-        );
-        let arrow = arrow.on_hover_cursor(egui::CursorIcon::PointingHand);
-        let openness = if state.is_open() { 1.0 } else { 0.0 };
-        egui::collapsing_header::paint_default_icon(ui, openness, &arrow);
-        let title = ui
-            .add(egui::Label::new(SYSTEM_INFO_TITLE).sense(egui::Sense::click()))
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        toggled = arrow.clicked() || title.clicked();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Copy").on_hover_text(SYSTEM_INFO_COPY).clicked() {
-                ui.ctx().copy_text(info.to_owned());
-                *copied_at = Some(ui.ctx().input(|input| input.time));
-            }
-        });
+/// The button carries the result, so the report goes to the clipboard only.
+fn copy_system_information(ui: &mut egui::Ui, copied_at: &mut Option<f64>) {
+    let now = ui.ctx().input(|input| input.time);
+    if copied_at.is_some_and(|at| now - at >= COPY_FEEDBACK) {
+        *copied_at = None;
+    }
+
+    let label = if copied_at.is_some() { COPIED_LABEL } else { COPY_LABEL };
+    ui.vertical_centered(|ui| {
+        // Hold the wider label's width, so the swap cannot resize the button.
+        let font = TextStyle::Body.resolve(ui.style());
+        let width = [COPY_LABEL, COPIED_LABEL]
+            .iter()
+            .map(|text| {
+                ui.painter()
+                    .layout_no_wrap((*text).to_owned(), font.clone(), egui::Color32::PLACEHOLDER)
+                    .size()
+                    .x
+            })
+            .fold(0.0, f32::max)
+            + 2.0 * style::BUTTON_PADDING.x;
+        let button = egui::Button::new(label).min_size(Vec2::new(width, 0.0));
+        if ui.add(button).on_hover_text(COPY_HINT).clicked() {
+            ui.ctx().copy_text(info());
+            *copied_at = Some(now);
+        }
     });
-    if toggled {
-        state.toggle(ui);
-    }
-    if state.is_open() {
-        ui.add_space(ROW_SPACING);
-        ui.indent(id, |ui| ui.label(info));
-    }
-    state.store(ui.ctx());
 
     if let Some(at) = *copied_at {
-        let elapsed = ui.ctx().input(|input| input.time) - at;
-        if elapsed < COPY_FEEDBACK {
-            ui.add_space(ROW_SPACING);
-            ui.weak("Copied environment info");
-            let remaining = COPY_FEEDBACK - elapsed;
-            ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(remaining));
-        } else {
-            *copied_at = None;
-        }
+        let remaining = COPY_FEEDBACK - (now - at);
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(remaining));
     }
 }
 
-/// The title column: every value in the table starts at the same x.
+/// The title column: every value in the table starts at the same x, and the
+/// title stays the muted tier so the value beside it reads first.
 fn label_column(ui: &mut egui::Ui, text: &str) {
     let font = TextStyle::Body.resolve(ui.style());
-    let color = ui.visuals().strong_text_color();
+    let color = ui.visuals().text_color();
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let width = galley.size().x.max(LABEL_COLUMN_WIDTH);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, galley.size().y), Sense::hover());
     ui.painter().galley(rect.left_top(), galley, color);
 }
 
-/// Centred like the version, and each link names its destination on hover.
+/// Centred at the foot of the page, and each link names its destination on hover.
 fn links_row(ui: &mut egui::Ui) {
     let repository = env!("CARGO_PKG_REPOSITORY");
     let links = [
@@ -291,9 +238,9 @@ fn links_row(ui: &mut egui::Ui) {
 /// would start a second copy of the app.
 fn paths() -> [(&'static str, Option<PathBuf>, bool); 4] {
     [
+        ("Binary", std::env::current_exe().ok(), true),
         ("Config", config::default_path().ok(), false),
         ("Journal", renameant_core::journal::default_path().ok(), false),
-        ("Binary", std::env::current_exe().ok(), true),
         (LOG_ROW_LABEL, logging::directory(), false),
     ]
 }
@@ -453,10 +400,6 @@ fn memory_gib() -> Option<f64> {
     let line = info.lines().find(|line| line.starts_with("MemTotal:"))?;
     let kib: f64 = line.split_whitespace().nth(1)?.parse().ok()?;
     Some(kib / 1024.0 / 1024.0)
-}
-
-fn lock(panel: &Mutex<Panel>) -> std::sync::MutexGuard<'_, Panel> {
-    panel.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 #[cfg(test)]
