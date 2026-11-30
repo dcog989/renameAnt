@@ -12,6 +12,8 @@ pre-commit:
     clippy:
       glob: "*.{rs,toml,lock}"
       run: just lint
+    typos:
+      run: just lint-typos-staged {staged_files}
 
 pre-push:
   commands:

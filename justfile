@@ -1,55 +1,150 @@
-# Verify the repo: clippy, formatting check and tests.
+# --- just conventions ---------------------------------------------------------------
+# - One runner per repo: no Makefile; scripts stay in package.json/Cargo.toml; CI calls `just`, never the tool underneath.
+# - Same recipe names everywhere; add a recipe instead of typing the raw tool.
+# - Stages exist where the project has them; a missing stage is exempt, lint and format never.
+# - `install` is the only `sudo` recipe. Optional: dev, run, package, clean, update, release.
+# - check mirrors CI, lockfiles included (`cargo test --locked`, `bun install --frozen-lockfile`); jobs may narrow it to `just lint` / `just test`.
+# - Forwarding recipes are one body line, never the script body; cross-directory work lives here, not in a `package.json` script that `cd`s away.
+# - Recipes hold only unguessable knowledge: flags, ordering, env vars, install prefixes, tool versions; not a `cargo build` alias.
+# - POSIX `sh` unless fish is needed; no secrets, no network in `check`, no system mutation outside `install`.
+# - No recipe installs or downloads tools: call them from PATH; CI pins and installs them.
+# - CI jobs that lack a tool narrow `check`, never add an install step to a recipe.
+# - Hooks pass file lists to `*-staged` and argument recipes.
+# - Edit this header in `~/Projects/.scaffold/template/justfile.jinja` first, then the repos.
+# --- end just conventions -----------------------------------------------------------
+
+#----------------------------------------------------------------------
+# Verify the repo: lint, format check, tests, build and workflows.
 default: check
 
-# Lint, format check and tests.
-check: lint format-check test
-
-# Clippy, warnings as errors.
-lint:
-    cargo clippy --locked --workspace --all-targets -- -D warnings
-
-# Rewrite formatting.
-format:
-    cargo fmt --all
-
-# Fail if anything needs formatting.
-format-check:
-    cargo fmt --all -- --check
-
-# Test suite.
-test:
-    cargo test --locked --workspace
-
+#----------------------------------------------------------------------
 # Release build of the workspace.
 build:
     cargo build --release --locked
 
+#----------------------------------------------------------------------
+# Print the changelog for a tag (`just changelog v1.2.3`).
+changelog at:
+    cog changelog --at {{ at }}
+
+#----------------------------------------------------------------------
+# Everything CI checks, plus workflow lint.
+check: check-release workflows
+
+#----------------------------------------------------------------------
+# Lint, format check and tests.
+check-release: lint format-check conventions test build
+
+#----------------------------------------------------------------------
+# Remove build artifacts.
+clean:
+    cargo clean
+
+#----------------------------------------------------------------------
+# Verify a commit message file, as the commit-msg hook passes it.
+commit-check file *args:
+    cog verify --file {{ file }} {{ args }}
+
+#----------------------------------------------------------------------
+# Verify commit messages in a range (`just commits origin/main..HEAD`).
+commits range="origin/main..HEAD":
+    cog check {{ range }}
+
+#----------------------------------------------------------------------
+# Fail if the conventions header, recipe order or dividers differ.
+conventions:
+    #!/bin/sh
+    set -eu
+    head -15 justfile | grep -qx '# --- end just conventions -----------------------------------------------------------' || {
+        echo "conventions header missing or moved" >&2
+        exit 1
+    }
+    recipes=$(awk '/^[a-z][a-z0-9-]*( |:)/ { sub(/[ :].*/, ""); if ($0 != "default") print }' justfile)
+    printf '%s\n' "$recipes" | LC_ALL=C sort -c || {
+        echo "justfile recipes are not sorted" >&2
+        exit 1
+    }
+    [ "$(grep -c '^#----------------------------------------------------------------------$' justfile)" -eq "$(awk '/^[a-z][a-z0-9-]*( |:)/ { sub(/[ :].*/, ""); print }' justfile | wc -l)" ] || {
+        echo "every recipe needs one divider" >&2
+        exit 1
+    }
+
+#----------------------------------------------------------------------
+# Report which tools the recipes need are missing.
+doctor:
+    #!/bin/sh
+    set -u
+    missing=0
+    for tool in git cog actionlint zizmor cargo rustc typos; do
+        if command -v "$tool" >/dev/null 2>&1; then
+            printf 'ok      %s\n' "$tool"
+        else
+            printf 'MISSING %s\n' "$tool"
+            missing=1
+        fi
+    done
+    exit "$missing"
+
+#----------------------------------------------------------------------
+# Rewrite formatting.
+format:
+    cargo fmt --all
+
+#----------------------------------------------------------------------
+# Fail if anything needs formatting.
+format-check:
+    cargo fmt --all -- --check
+
+#----------------------------------------------------------------------
+# Create Cargo.lock.
+init:
+    cargo fetch
+
+#----------------------------------------------------------------------
 # Install the release build for the current user: binary, desktop entry and icon.
 install: build
     install -Dm755 target/release/renameant-gui "$HOME/.local/bin/renameant-gui"
     install -Dm644 dist/renameant.desktop "$HOME/.local/share/applications/renameant.desktop"
     rsvg-convert -w 256 -h 256 assets/logo.svg -o "$HOME/.local/share/icons/hicolor/256x256/apps/renameant.png"
 
-# Debug build and run of the GUI.
-run:
-    cargo run -p renameant-gui
+#----------------------------------------------------------------------
+# Clippy, warnings as errors.
+lint:
+    typos .
+    cargo clippy --locked --workspace --all-targets -- -D warnings
 
+#----------------------------------------------------------------------
+# typos over a file list, as the pre-commit hook passes it (--force-exclude keeps the _typos.toml exclusions).
+lint-typos-staged *files:
+    typos --force-exclude {{ files }}
+
+#----------------------------------------------------------------------
 # AppImage, .deb and .rpm into dist/out and target/.
 package:
     bash ./packaging/build.sh
 
-# Remove build artifacts.
-clean:
-    cargo clean
+#----------------------------------------------------------------------
+# Bump, commit, tag and push the version from conventional commits.
+release:
+    cog bump --auto
 
+#----------------------------------------------------------------------
+# Debug build and run of the GUI.
+run:
+    cargo run -p renameant-gui
+
+#----------------------------------------------------------------------
+# Test suite.
+test:
+    cargo test --locked --workspace
+
+#----------------------------------------------------------------------
 # Refresh dependencies to the latest allowed versions.
 update:
     cargo update
 
-# Bump the version from conventional commits, write the changelog and tag it.
-release:
-    cog bump --auto
-
-# Verify a commit message file, as the commit-msg hook passes it.
-commit-check file *args:
-    cog verify --file {{file}} {{args}}
+#----------------------------------------------------------------------
+# Lint workflows with actionlint and zizmor (auditor persona).
+workflows:
+    actionlint
+    zizmor --offline --persona=auditor .github/workflows

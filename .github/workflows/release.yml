@@ -4,6 +4,10 @@ on:
   push:
     tags: ["v*"]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -12,13 +16,16 @@ env:
 
 jobs:
   appimage:
+    name: Build and publish
     runs-on: ubuntu-22.04
     permissions:
-      contents: write
-      id-token: write
-      attestations: write
+      contents: write # gh release create/upload needs it
+      id-token: write # attest-build-provenance signs through OIDC
+      attestations: write # attest-build-provenance attaches the attestation
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # cog tags what it just bumped, but a hand-made tag must not publish an
       # AppImage whose filename carries a different version.
       - name: Verify the tag matches the crate version
@@ -34,9 +41,10 @@ jobs:
         with:
           shared-key: rust-release-v1
           cache-targets: false
-      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2
+          lookup-only: true
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: just,cargo-deb,cargo-generate-rpm
+          tool: just,cargo-deb,cargo-generate-rpm,typos
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -44,7 +52,7 @@ jobs:
             pkg-config libwayland-dev libxkbcommon-dev librsvg2-bin zstd
       # A tag must not publish code the tests reject.
       - name: Check
-        run: just check
+        run: just check-release
       - name: Build packages
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -70,12 +78,23 @@ jobs:
             exit 1
           fi
       # Idempotent: a re-run updates the release instead of failing on it.
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
-        with:
-          body_path: release-body.md
-          files: |
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=(
             dist/out/renameAnt-*.AppImage
             target/debian/*.deb
             target/generate-rpm/*.rpm
             target/tarball/*.tar.zst
             CHANGELOG.md
+          )
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --notes-file release-body.md
+          else
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-body.md \
+              --verify-tag
+          fi
