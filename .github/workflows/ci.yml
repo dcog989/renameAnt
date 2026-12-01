@@ -78,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
-          tool: cocogitto
+          tool: just,cocogitto
       - name: Check conventional commits (PR)
         if: github.event_name == 'pull_request'
         env:
@@ -102,6 +102,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: stable
+          cache: false
       - name: Install actionlint
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@latest
