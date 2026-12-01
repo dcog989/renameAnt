@@ -3,6 +3,19 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.3.0 - 2026-12-01
+#### Features
+- (**gui**) adopt egui 0.38 and its table model - (28f8965) - dcog989
+- (**gui**) adopt the egui 0.38 table model - (0711172) - dcog989
+#### Documentation
+- refine agents, changelog - (c599b6e) - dcog989
+#### Continuous Integration
+- align workflows, hooks and justfile with the scaffold convention - (3f90805) - dcog989
+#### Style
+- (**gui**) refine the About page layout - (9fd2f54) - dcog989
+
+- - -
+
 ## v0.2.0 - 2026-11-27
 #### Build system
 - ship AppImage, deb, rpm and tarball - (b48cd65) - dcog989
