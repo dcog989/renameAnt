@@ -196,7 +196,7 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
                 });
                 // The spacer column's cell.
                 row.col(|_ui| {});
-                row.response().context_menu(|ui| {
+                row.response().container_context_menu(|ui| {
                     if ui.button("Remove").clicked() {
                         removed = Some(removed_here.clone());
                         ui.close();
@@ -210,15 +210,9 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
 
 /// A row's full path, with its name drawn stronger so the row's own name stands
 /// out from the folders above it.
-fn path_text(ui: &egui::Ui, path: &Path) -> egui::text::LayoutJob {
+fn path_text(ui: &egui::Ui, path: &Path) -> egui::WidgetText {
     let (dir, name) = format::path_parts(path);
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    let mut job = egui::text::LayoutJob::default();
-    let styled =
-        |color: Color32| egui::TextFormat { font_id: font.clone(), color, ..Default::default() };
-    job.append(&dir, 0.0, styled(ui.visuals().text_color()));
-    job.append(&name, 0.0, styled(ui.visuals().strong_text_color()));
-    job
+    egui::WidgetText::concat(ui, [egui::RichText::new(dir), egui::RichText::new(name).strong()])
 }
 
 /// Paints a row's status tint across every column, with the table body's painter
