@@ -16,7 +16,7 @@ base64 = "0.23"
 deunicode = "1.6"
 # No wgpu: host GL/EGL is enough. system_fonts: bundled fonts have no CJK.
 eframe = {
-  version = "0.37",
+  version = "0.38",
   default-features = false,
   features = [
     "default_fonts",
@@ -29,9 +29,9 @@ eframe = {
     "x11",
   ]
 }
-egui = { version = "0.37", features = ["monochrome_emoji_fonts"] }
+egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 # Default features pull a mime guesser only the image loaders use; serde persists column widths.
-egui_extras = { version = "0.37", default-features = false, features = ["serde"] }
+egui_extras = { version = "0.38", default-features = false, features = ["serde"] }
 # Local calendar dates for the date rule; default features read the system tz.
 jiff = "1"
 regex = "1"

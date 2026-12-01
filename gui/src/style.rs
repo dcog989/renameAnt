@@ -22,7 +22,10 @@ const MARGIN: i8 = 10;
 /// Margin inside a menu.
 const MENU_MARGIN: i8 = 8;
 /// Inset on both sides of a table cell, so every column's content lines up.
-pub const CELL_PADDING: i8 = 6;
+const CELL_PADDING: i8 = 6;
+/// Inset above and below a table cell: half the row gap, so a tinted row's band
+/// covers its margins and meets the rows around it.
+const CELL_ROW_MARGIN: i8 = (ITEM_SPACING.y as i8) / 2;
 /// Space inside a panel title bar, around its title.
 const HEADER_PADDING: Margin = Margin::symmetric(12, 8);
 /// The rule card's icon and title sizes.
@@ -138,6 +141,23 @@ pub fn apply(ctx: &Context) {
         style.visuals.widgets.hovered.fg_stroke = Stroke::new(HOVER_STROKE_WIDTH, base);
         // Every button reads this, so a clickable control reads as one.
         style.visuals.interact_cursor = Some(CursorIcon::PointingHand);
+        // A table owns its padding and its lines: a cell is inset by
+        // CELL_PADDING on each side and half a row gap above and below, so its
+        // own stripes and the tinted row bands line up.
+        style.visuals.table.cell_margin = Margin {
+            left: CELL_PADDING,
+            right: CELL_PADDING,
+            top: CELL_ROW_MARGIN,
+            bottom: CELL_ROW_MARGIN,
+        };
+        // One stroke for every line in the table. The table code sums the line
+        // widths to size a whole row, so a fixed column's line and a resizable
+        // one's must match.
+        let line = style.visuals.widgets.noninteractive.bg_stroke;
+        style.visuals.table.column_stroke = line;
+        style.visuals.table.header_stroke = line;
+        style.visuals.table.outer_stroke = line;
+        style.visuals.table.resize_stroke = Some(line);
     });
 }
 

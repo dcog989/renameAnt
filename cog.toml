@@ -3,15 +3,15 @@ branch_whitelist = ["main"]
 ignore_merge_commits = true
 
 pre_bump_hooks = [
-    # Fail before the bump if main diverged; the push hooks would otherwise strand the tag.
-    "if git remote get-url origin >/dev/null 2>&1; then git fetch --quiet origin main && git merge-base --is-ancestor origin/main HEAD; fi",
-    # The bump commit is made by libgit2, which skips the git hooks, so verify
-    # here what the tag workflow will run after the tag is pushed.
-    "just check",
-    "cargo set-version --workspace {{version}}",
+  # Fail before the bump if main diverged; the push hooks would otherwise strand the tag.
+  "if git remote get-url origin >/dev/null 2>&1; then git fetch --quiet origin main && git merge-base --is-ancestor origin/main HEAD; fi",
+  # The bump commit is made by libgit2, which skips the git hooks, so verify
+  # here what the tag workflow will run after the tag is pushed.
+  "just check",
+  "cargo set-version --workspace {{version}}",
 ]
 
 post_bump_hooks = [
-    "git push",
-    "git push origin {{version_tag}}",
+  "git push",
+  "git push origin {{version_tag}}",
 ]

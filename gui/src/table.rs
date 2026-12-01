@@ -25,8 +25,9 @@ const SIZE_WIDTH: f32 = 70.0;
 /// A full timestamp ("2026/11/26, 14:31:00") and its sort marker.
 const MODIFIED_WIDTH: f32 = 170.0;
 const REMOVE_WIDTH: f32 = 70.0;
-/// Gaps between the seven columns.
-const COLUMN_GAPS: f32 = 6.0;
+/// The columns the table lays out, the spacer included. Its rows and lines are
+/// sized from the same count.
+const COLUMN_COUNT: usize = 7;
 /// The sort marker beside a header: a painted triangle, not a glyph.
 const ARROW_WIDTH: f32 = 10.0;
 const ARROW_HEIGHT: f32 = 6.0;
@@ -54,31 +55,25 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
     // A label left selectable senses drag, which makes it the row's topmost
     // interactive widget and leaves the row's own hover highlight unpainted.
     ui.style_mut().interaction.selectable_labels = false;
-    // The table fills the content column; the trailing spacer keeps it full
-    // width without stretching any real column.
-    let mut header_bottom = None;
-    // The frame and the row bands span the columns, not the whole scroll viewport,
-    // so neither leaves an unpainted strip after the last column.
-    let mut content_width = 0.0;
-    let row_gap = ui.spacing().item_spacing.y;
+    // The table insets every cell and draws every line itself, so the only thing
+    // painted here is a row's status band, sized from the same values. Fixed
+    // columns take `column_stroke`; resizable ones take `resize_stroke`, which
+    // `style::apply` gives the same width, so one width sizes every line.
+    let (cell_margin, rule_width) = {
+        let table = ui.visuals().table;
+        (table.cell_margin, table.column_stroke.width)
+    };
+    let chrome = cell_margin.sum().x * COLUMN_COUNT as f32 + rule_width * (COLUMN_COUNT - 1) as f32;
     // The table ends after its last row: both axes follow the content, and no
     // scroll-area floor pads the height back out to the panel.
     let scroll = egui::ScrollArea::horizontal().auto_shrink([true, true]).min_scrolled_height(0.0);
-    let area = scroll.show(ui, |ui| {
-        // egui_extras draws a column's separator only when the column can be
-        // dragged, so the fixed columns' separators are painted here instead.
-        let mut fixed_edges: Vec<f32> = Vec::new();
+    scroll.show(ui, |ui| {
         // The columns keep their natural widths where they fit; a narrower pane
         // scales them down so the real columns plus the spacer always fill it.
         let total = PATH_WIDTH + NAME_WIDTH + SIZE_WIDTH + MODIFIED_WIDTH;
-        let room = (ui.available_width()
-            - STATUS_WIDTH
-            - REMOVE_WIDTH
-            - ui.spacing().item_spacing.x * COLUMN_GAPS)
-            .max(0.0);
+        let room = (ui.available_width() - STATUS_WIDTH - REMOVE_WIDTH - chrome).max(0.0);
         let scale = (room / total).min(1.0);
         let table = TableBuilder::new(ui)
-            .striped(true)
             .resizable(true)
             // Fit the rows: no 200 pt floor, and no filling the panel height.
             .auto_shrink([true, true])
@@ -96,8 +91,6 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
             .column(Column::remainder().resizable(false))
             .header(HEADER_HEIGHT, |mut header| {
                 header.col(|ui| {
-                    header_bottom = Some(ui.max_rect().bottom());
-                    fixed_edges.push(fixed_column_edge(ui));
                     sort_cell(ui, model, SortKey::Status, "Status", HeaderAlign::Left);
                 });
                 header.col(|ui| {
@@ -110,11 +103,9 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
                     sort_cell(ui, model, SortKey::Size, "Size", HeaderAlign::Right);
                 });
                 header.col(|ui| {
-                    fixed_edges.push(fixed_column_edge(ui));
                     sort_cell(ui, model, SortKey::Mtime, "Modified", HeaderAlign::Center);
                 });
                 header.col(|ui| {
-                    fixed_edges.push(fixed_column_edge(ui));
                     cell(ui, |ui| {
                         let width = text_width(ui, "Remove");
                         center(ui, width, |ui| {
@@ -126,18 +117,17 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
                 header.col(|_ui| {});
             });
         table.body(|mut body| {
-            let spacing_x = body.ui_mut().spacing().item_spacing.x;
-            // One band per row, across every column, not one stop per cell.
-            content_width = {
-                let widths = body.widths();
-                widths.iter().sum::<f32>() + spacing_x * (widths.len() - 1) as f32
-            };
-            // Allow only the first row's band and stripe to rise into the header
-            // gap, and clip the right to the columns, not the scroll viewport,
-            // so neither bleeds past the last column.
-            let spacing_y = body.ui_mut().spacing().item_spacing.y;
+            // One band per row, across every column: the cells' own margins and
+            // the lines between them are part of the row, not the scroll viewport.
+            let widths = body.widths();
+            let content_width = widths.iter().sum::<f32>()
+                + cell_margin.sum().x * widths.len() as f32
+                + rule_width * (widths.len() - 1) as f32;
+            // Let the first row's band rise into the header gap, and clip the
+            // right to the columns, not the scroll viewport, so it cannot bleed
+            // past the last column.
             let mut clip = body.ui_mut().clip_rect();
-            clip.min.y -= spacing_y / 2.0;
+            clip.min.y -= cell_margin.sum().y / 2.0;
             clip.max.x = (clip.left() + content_width).min(clip.max.x);
             body.ui_mut().set_clip_rect(clip);
             // `rows` consumes the body; keep a painter clipped to the columns so
@@ -214,35 +204,7 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
                 });
             });
         });
-        let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-        let y = ui.min_rect().y_range();
-        for x in fixed_edges {
-            ui.painter().vline(x, y, stroke);
-        }
     });
-    // The frame and the rule under the titles are painted outside the scroll
-    // area so they stay at the table's edges when the columns scroll. Both fit
-    // the columns, so the frame never encloses an empty run. The rule sits half a
-    // row gap into the header-body gap, level with the first row band's top.
-    if let Some(header_bottom) = header_bottom {
-        let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-        let viewport = area.inner_rect;
-        // `inner_rect` is the available viewport, not the space the content took,
-        // so cap the frame at the content height. The last row's tint reaches
-        // half a row gap past it, as the first row's does under the title rule,
-        // so the frame encloses that too.
-        let height = (area.content_size.y + row_gap / 2.0).min(viewport.height());
-        let width = content_width.min(viewport.width());
-        let rect = egui::Rect::from_min_size(viewport.min, egui::vec2(width, height));
-        // The rule stops at the frame's side lines, which are drawn over its
-        // ends so it cannot poke out of the table.
-        ui.painter().hline(
-            rect.x_range().shrink(stroke.width),
-            header_bottom + row_gap / 2.0,
-            stroke,
-        );
-        ui.painter().rect_stroke(rect, egui::CornerRadius::ZERO, stroke, egui::StrokeKind::Inside);
-    }
     Change { removed }
 }
 
@@ -260,8 +222,8 @@ fn path_text(ui: &egui::Ui, path: &Path) -> egui::text::LayoutJob {
 }
 
 /// Paints a row's status tint across every column, with the table body's painter
-/// so it spans the whole row instead of one cell. Half a row gap is added on each
-/// side so it meets the row above and below; two strengths alternate.
+/// so it spans the whole row instead of one cell. The cell's own margins are
+/// covered, so the band meets the rows above and below; two strengths alternate.
 fn row_fill(
     painter: &egui::Painter,
     ui: &egui::Ui,
@@ -278,10 +240,11 @@ fn row_fill(
         Status::Unchanged => return,
     };
     let cell = ui.max_rect();
-    let half = 0.5 * ui.spacing().item_spacing.y;
+    let margin = ui.visuals().table.cell_margin;
+    let left = cell.left() - f32::from(margin.left);
     let rect = egui::Rect::from_x_y_ranges(
-        cell.left()..=(cell.left() + content_width),
-        (cell.top() - half)..=(cell.bottom() + half),
+        left..=(left + content_width),
+        (cell.top() - f32::from(margin.top))..=(cell.bottom() + f32::from(margin.bottom)),
     )
     .round_ui();
     let fill =
@@ -289,18 +252,10 @@ fn row_fill(
     painter.rect_filled(rect, egui::CornerRadius::ZERO, fill);
 }
 
-/// One table cell's content, inset by [`style::CELL_PADDING`] on both sides so
-/// every column's content lines up. The horizontal scope fills the row height,
-/// which centres the content vertically; the frame supplies the same horizontal
-/// inset to every cell.
+/// One table cell's content. The table's cell margin insets the cell, so the
+/// horizontal scope only has to centre the content in the row's height.
 fn cell<R>(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    ui.horizontal_centered(|ui| {
-        egui::Frame::new()
-            .inner_margin(egui::Margin::symmetric(style::CELL_PADDING, 0))
-            .show(ui, content)
-            .inner
-    })
-    .inner
+    ui.horizontal_centered(content).inner
 }
 
 /// A cell whose content packs against the column's right edge.
@@ -326,13 +281,6 @@ fn center<R>(ui: &mut egui::Ui, width: f32, content: impl FnOnce(&mut egui::Ui) 
     .inner
 }
 
-/// The x of the divider after a column. `ui` is that column's header cell; the
-/// offset is the spacing egui_extras leaves between columns, so the line lands
-/// where the table lays the next column out.
-fn fixed_column_edge(ui: &egui::Ui) -> f32 {
-    ui.max_rect().right() + ui.spacing().item_spacing.x
-}
-
 /// The file's modification time as unix seconds. A pre-epoch time reads as 0,
 /// so it shows the epoch in local time rather than failing.
 fn unix_seconds(mtime: std::time::SystemTime) -> u64 {
@@ -348,7 +296,7 @@ enum HeaderAlign {
 }
 
 /// A sortable header cell. The whole cell sorts, not just the title: the cell's
-/// padding and the space beside the title are part of the target. The align
+/// margins and the space beside the title are part of the target. The align
 /// decides where the title and its marker sit.
 fn sort_cell(
     ui: &mut egui::Ui,
@@ -357,8 +305,14 @@ fn sort_cell(
     title: &str,
     align: HeaderAlign,
 ) {
+    // The table insets the cell by its margin; grow the target back over it, so
+    // the strip beside a column's title sorts too.
+    let margin = ui.visuals().table.cell_margin;
+    let mut target = ui.max_rect();
+    target.min.x -= f32::from(margin.left);
+    target.max.x += f32::from(margin.right);
     let clicked = crate::style::pointer(ui.interact(
-        ui.max_rect(),
+        target,
         ui.scope_id().with("sort-cell"),
         egui::Sense::click(),
     ));
