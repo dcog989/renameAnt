@@ -3,6 +3,12 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.3.1 - 2026-12-01
+#### Bug Fixes
+- (**ci**) install just in the commit-message job - (fc7e3cc) - dcog989
+
+- - -
+
 ## v0.3.0 - 2026-12-01
 #### Features
 - (**gui**) adopt egui 0.38 and its table model - (28f8965) - dcog989
