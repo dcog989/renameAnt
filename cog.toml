@@ -1,17 +1,14 @@
+#:schema https://docs.cocogitto.io/cog-schema.json
+
 tag_prefix = "v"
 branch_whitelist = ["main"]
 ignore_merge_commits = true
 
+# libgit2 makes the bump commit without git hooks, so check here as the tag workflow will.
 pre_bump_hooks = [
-  # Fail before the bump if main diverged; the push hooks would otherwise strand the tag.
   "if git remote get-url origin >/dev/null 2>&1; then git fetch --quiet origin main && git merge-base --is-ancestor origin/main HEAD; fi",
-  # The bump commit is made by libgit2, which skips the git hooks, so verify
-  # here what the tag workflow will run after the tag is pushed.
   "just check",
   "cargo set-version --workspace {{version}}",
 ]
 
-post_bump_hooks = [
-  "git push",
-  "git push origin {{version_tag}}",
-]
+post_bump_hooks = ["git push --atomic origin $(git rev-parse --abbrev-ref HEAD) v{{version}}"]
