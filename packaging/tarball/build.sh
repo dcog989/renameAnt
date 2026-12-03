@@ -6,10 +6,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 
 for tool in rsvg-convert zstd; do
-    if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "error: $tool not installed (see README Requirements)" >&2
-        exit 1
-    fi
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "error: $tool not installed (see README Requirements)" >&2
+    exit 1
+  fi
 done
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"

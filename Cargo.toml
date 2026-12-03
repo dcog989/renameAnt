@@ -15,20 +15,16 @@ renameant-core = { path = "core" }
 base64 = "0.23"
 deunicode = "1.6"
 # No wgpu: host GL/EGL is enough. system_fonts: bundled fonts have no CJK.
-eframe = {
-  version = "0.38",
-  default-features = false,
-  features = [
-    "default_fonts",
-    "accesskit",
-    "clipboard",
-    "glow",
-    "persistence",
-    "system_fonts",
-    "wayland",
-    "x11",
-  ]
-}
+eframe = { version = "0.38", default-features = false, features = [
+  "default_fonts",
+  "accesskit",
+  "clipboard",
+  "glow",
+  "persistence",
+  "system_fonts",
+  "wayland",
+  "x11",
+] }
 egui = { version = "0.38", features = ["monochrome_emoji_fonts"] }
 # Default features pull a mime guesser only the image loaders use; serde persists column widths.
 egui_extras = { version = "0.38", default-features = false, features = ["serde"] }
@@ -44,14 +40,7 @@ tempfile = "3"
 thiserror = "2"
 unicode-normalization = "0.1"
 # eframe does not re-export winit's features: Wayland CSD, and dlopen'ing libwayland.
-winit = {
-  version = "0.30",
-  default-features = false,
-  features = [
-    "wayland-csd-adwaita",
-    "wayland-dlopen",
-  ]
-}
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita", "wayland-dlopen"] }
 
 [profile.release]
 opt-level = 3

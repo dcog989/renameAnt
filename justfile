@@ -13,6 +13,8 @@
 # - Edit this header in `~/Projects/.scaffold/template/justfile.jinja` first, then the repos.
 # --- end just conventions -----------------------------------------------------------
 
+import? 'format.just'
+
 #----------------------------------------------------------------------
 # Verify the repo: lint, format check, tests, build and workflows.
 default: check
@@ -75,7 +77,7 @@ doctor:
     #!/bin/sh
     set -u
     missing=0
-    for tool in git cog actionlint zizmor cargo rustc typos; do
+    for tool in git cog actionlint zizmor cargo rustc typos shfmt taplo yamlfmt; do
         if command -v "$tool" >/dev/null 2>&1; then
             printf 'ok      %s\n' "$tool"
         else
@@ -87,12 +89,12 @@ doctor:
 
 #----------------------------------------------------------------------
 # Rewrite formatting.
-format:
+format: format-config
     cargo fmt --all
 
 #----------------------------------------------------------------------
 # Fail if anything needs formatting.
-format-check:
+format-check: format-config-check
     cargo fmt --all -- --check
 
 #----------------------------------------------------------------------
