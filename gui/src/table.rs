@@ -41,7 +41,8 @@ pub struct Change {
 }
 
 /// Draws the table. A row's `X` or the Remove item in its context menu removes
-/// it.
+/// it; its context menu also copies the row's path or name, and a left click on
+/// the path copies the path.
 pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
     if model.index.is_none() {
         ui.centered_and_justified(|ui| {
@@ -145,11 +146,16 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
                             .on_hover_text(label);
                     });
                 });
-                row.col(|ui| {
+                let (_, path_response) = row.col(|ui| {
                     cell(ui, |ui| {
                         ui.add(egui::Label::new(path_text(ui, &entry.src)).truncate());
                     });
                 });
+                let path_response =
+                    style::pointer(path_response).on_hover_text("Click to copy the path");
+                if path_response.clicked() {
+                    path_response.ctx.copy_text(entry.src.display().to_string());
+                }
                 row.col(|ui| {
                     cell(ui, |ui| {
                         let name = egui::RichText::new(format::file_text(&entry.dst)).strong();
@@ -197,6 +203,15 @@ pub fn show(ui: &mut egui::Ui, model: &mut PlanModel) -> Change {
                 // The spacer column's cell.
                 row.col(|_ui| {});
                 row.response().container_context_menu(|ui| {
+                    style::menu(ui);
+                    if ui.button("Copy file path").clicked() {
+                        ui.ctx().copy_text(removed_here.display().to_string());
+                        ui.close();
+                    }
+                    if ui.button("Copy file name").clicked() {
+                        ui.ctx().copy_text(format::file_text(&removed_here));
+                        ui.close();
+                    }
                     if ui.button("Remove").clicked() {
                         removed = Some(removed_here.clone());
                         ui.close();
