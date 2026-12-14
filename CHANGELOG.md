@@ -3,6 +3,25 @@
 Version history of notable project changes, using [conventional commits](https://www.conventionalcommits.org/):
 
 - - -
+## v0.4.0 - 2026-12-14
+#### Features
+- (**gui**) copy path and name from the content list - (53a4449) - dcog989
+- (**gui**) copy path and name from the content list - (acc27f8) - dcog989
+#### Bug Fixes
+- (**taplo**) match excludes in nested directories - (38796f9) - dcog989
+#### Continuous Integration
+- (**release**) disable Go module cache - (2556db9) - dcog989
+#### Miscellaneous Chores
+- (**cog**) add the cog.toml header - (3c62e99) - dcog989
+- (**cog**) adopt the minimal cog.toml format - (13aca06) - dcog989
+- (**deps**) bump taiki-e/install-action from 2.90.12 to 2.90.16 - (a033245) - dependabot[bot]
+- (**deps**) bump taiki-e/install-action from 2.90.11 to 2.90.12 - (75c7bb7) - dependabot[bot]
+- (**template**) exclude .copier-answers.yml from yamlfmt - (ad5efa8) - dcog989
+- sync formatter setup from scaffold - (ea09705) - dcog989
+- sync .gitignore from scaffold - (21d66d5) - dcog989
+
+- - -
+
 ## v0.3.1 - 2026-12-01
 #### Bug Fixes
 - (**ci**) install just in the commit-message job - (fc7e3cc) - dcog989
